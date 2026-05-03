@@ -1,0 +1,170 @@
+# Geyer & Herr 2010 — all parameters in SI: rad, m, s, kg, N.
+# Table references point to the paper.
+
+sim:
+  dt: 0.001          # s
+  duration: 10.0     # s
+  gravity: -9.81
+
+# Common Hill-type muscle parameters (Appendix II)
+muscle:
+  W: 0.56            # CE force-length width
+  EPS_REF: 0.04      # SE reference strain
+  N: 1.5             # eccentric force enhancement
+  K_HILL: 5          # force-velocity shape factor
+  TAU: 0.01          # excitation-contraction coupling, s
+  C_RESID: 0.05      # residual force factor (PE/BE)
+
+# Per-muscle MTU parameters (Table II).
+# v_max stored in m/s = (l_opt/s value from paper) * l_opt.
+muscles:
+  SOL:
+    F_max: 4000.0
+    l_opt: 0.04
+    l_slack: 0.26
+    v_max: 0.24      # 6 * l_opt
+  TA:
+    F_max: 800.0
+    l_opt: 0.06
+    l_slack: 0.24
+    v_max: 0.72      # 12 * l_opt
+  GAS:
+    F_max: 1500.0
+    l_opt: 0.05
+    l_slack: 0.40
+    v_max: 0.60
+  VAS:
+    F_max: 6000.0
+    l_opt: 0.08
+    l_slack: 0.23
+    v_max: 0.96
+  HAM:
+    F_max: 3000.0
+    l_opt: 0.10
+    l_slack: 0.31
+    v_max: 1.20
+  GLU:
+    F_max: 1500.0
+    l_opt: 0.11
+    l_slack: 0.13
+    v_max: 1.32
+  HFL:
+    F_max: 2000.0
+    l_opt: 0.11
+    l_slack: 0.10
+    v_max: 1.32
+
+# MTU attachment / moment-arm parameters (Table III).
+# r(phi) = r0                       for hip muscles (constant lever)
+# r(phi) = r0 * cos(phi - phi_ref)  for ankle and knee
+# Hip MTU length:    delta_l_MTU = rho * r0 * (phi - phi_ref)
+# Ankle/knee length: delta_l_MTU = rho * r0 * [sin(phi - phi_max) - sin(phi_ref - phi_max)]
+# Joints listed under each muscle so biarticular HAM/GAS can sum contributions.
+moment_arms:
+  SOL:
+    ankle: {r0: 0.05, phi_max: 1.9199, phi_ref: 1.3963, rho: 0.5}
+  TA:
+    ankle: {r0: 0.04, phi_max: 1.3963, phi_ref: 1.9199, rho: 0.7}
+  GAS:
+    ankle: {r0: 0.05, phi_max: 1.9199, phi_ref: 1.3963, rho: 0.7}
+    knee:  {r0: 0.05, phi_max: 2.4435, phi_ref: 2.8798, rho: 0.7}
+  VAS:
+    knee:  {r0: 0.06, phi_max: 2.8798, phi_ref: 2.1817, rho: 0.7}
+  HAM:
+    knee:  {r0: 0.05, phi_max: 3.1416, phi_ref: 3.1416, rho: 0.7}
+    hip:   {r0: 0.08, phi_max: 2.6180, phi_ref: 2.7053, rho: 0.7}
+  GLU:
+    hip:   {r0: 0.10, phi_max: 2.6180, phi_ref: 2.6180, rho: 0.5}
+  HFL:
+    hip:   {r0: 0.10, phi_max: 3.1416, phi_ref: 3.1416, rho: 0.5}
+
+# Segment parameters (Table IV). l = segment length, d_G = COM from distal joint,
+# d_J = proximal joint from distal joint, m = mass, I = inertia about COM (kg m^2).
+# Trunk d_J is N/A (root segment). Body weight = 53.5 + 2*(8.5 + 3.5 + 1.25) = 80 kg.
+skeleton:
+  body_mass_kg: 80.0
+  HAT:
+    l: 0.80
+    d_G: 0.35
+    m: 53.5
+    I: 3.0
+  thigh:
+    l: 0.50
+    d_G: 0.30
+    d_J: 0.50
+    m: 8.5
+    I: 0.15
+  shank:
+    l: 0.50
+    d_G: 0.30
+    d_J: 0.50
+    m: 3.5
+    I: 0.05
+  foot:
+    l: 0.20
+    d_G: 0.14
+    d_J: 0.16
+    m: 1.25
+    I: 0.005
+
+# Joint ranges of operation (Appendix IV). Outside these, soft limits engage.
+joint_limits:
+  ankle: {min: 1.2217, max: 2.2689}   # 70..130 deg
+  knee:  {max: 3.0543}                # <175 deg
+  hip:   {max: 4.0143}                # <230 deg
+
+# Neural transport delays (Section II / Appendix I).
+delays:
+  long_s: 0.020      # ankle pathway (SOL, TA, GAS)
+  medium_s: 0.010    # knee pathway (VAS)
+  short_s: 0.005     # hip pathway (HAM, GLU, HFL)
+
+# Reflex parameters (Table I, final values).
+# Gains G_m and k_bw are normalized: divide by F_max,m or body_weight at use site.
+# Offsets l_off,m are fractions of l_opt,m.
+# Default prestimulation S_0,m = 0.01 except where listed below.
+reflex:
+  S0_default: 0.01
+  S0_VAS: 0.09        # VAS uses elevated stance prestim
+  S0_BAL: 0.05        # HAM, GLU, HFL trunk-balance stance prestim
+
+  # Stance-leg local force/length feedbacks
+  G_SOL: 1.2          # SOL F+
+  G_TA: 1.1           # TA L+
+  l_off_TA: 0.71      # fraction of l_opt,TA
+  G_SOLTA: 0.3        # SOL F- on TA
+  G_GAS: 1.1          # GAS F+
+  G_VAS: 1.15         # VAS F+
+
+  # Knee overextension protection (suppresses VAS when knee passes phi_k_off)
+  k_phi: 2.0
+  phi_k_off: 2.97     # rad (~170 deg)
+
+  # Trunk balance (HAM, GLU, HFL during stance)
+  k_p: 1.91
+  k_d: 0.25
+  theta_ref: 0.105    # rad (~6 deg forward lean)
+  k_bw: 1.2           # normalized by body weight
+  delta_S: 0.25       # double-support stim shift
+
+  # Swing-leg
+  G_HAM: 0.65         # HAM F+ in swing (leg retraction)
+  G_GLU: 0.4          # GLU F+ in swing
+  G_HFL: 0.35         # HFL L+ in swing (protraction)
+  l_off_HFL: 0.6      # fraction of l_opt,HFL
+  G_HAMHFL: 4.0       # HAM L- on HFL
+  l_off_HAM: 0.85     # fraction of l_opt,HAM
+  k_lean: 1.15        # trunk-lean bias on HFL stim, set at PTO
+
+# Ground contact (Appendix IV) — recorded for reference; MuJoCo's elliptic-cone
+# solver replaces this in the actual sim.
+contact:
+  k_y: 81500.0        # N/m vertical stiffness
+  v_max_y: 0.03       # m/s
+  k_x: 8200.0         # N/m horizontal stiffness
+  mu_slide: 0.8
+  mu_stick: 0.9
+
+
+buffer:
+  max_size: 32

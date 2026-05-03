@@ -1,0 +1,93 @@
+<mujoco model="geyer2010_planar_walker">
+  <!--
+    Conventions:
+      sagittal plane = x-z, forward = +x, up = +z, hinge axis = +y everywhere.
+      neutral pose (q=0): body fully extended standing.
+      q_hip   > 0  =>  thigh swings backward (extension);  phi_h = pi + q_h
+      q_knee  > 0  =>  shank swings backward (flexion);    phi_k = pi - q_k
+      q_ankle > 0  =>  foot tip rotates down (plantarflex); phi_a = pi/2 - q_a
+      Each body's origin is at its proximal joint; inertials per Geyer Table IV.
+      No <actuator> block: torques applied via data.qfrc_applied from Python.
+  -->
+
+  <option timestep="0.001" gravity="0 0 -9.81"/>
+
+  <compiler angle="degree" inertiafromgeom="false"/>
+
+  <default>
+    <joint axis="0 1 0" damping="0.1" armature="0.01" limited="true"/>
+    <geom contype="1" conaffinity="0" friction="0.7 0.1 0.1" rgba="0.7 0.7 0.7 1"/>
+    <site size="0.01"/>
+  </default>
+
+  <worldbody>
+    <light name="top" pos="0 0 3" dir="0 0 -1" diffuse="0.8 0.8 0.8"/>
+    <geom name="floor" type="plane" pos="0 0 0" size="50 1 0.1"
+          conaffinity="1" contype="0" rgba="0.3 0.3 0.35 1"/>
+
+    <!-- HAT (head-arms-trunk). Origin at hip. Drop pelvis ~1.0m above ground so feet rest. -->
+    <body name="hat" pos="0 0 1.0">
+      <camera name="side" pos="0 -3 0.4" xyaxes="1 0 0 0 0 1" mode="trackcom"/>
+
+      <!-- Root: locks motion to sagittal plane. -->
+      <joint name="root_z"  type="slide" axis="0 0 1" limited="false" damping="0" armature="0"/>
+      <joint name="root_x"  type="slide" axis="1 0 0" limited="false" damping="0" armature="0"/>
+      <joint name="root_py" type="hinge" axis="0 1 0" limited="false" damping="0" armature="0"/>
+
+      <inertial pos="0 0 0.35" mass="53.5" diaginertia="3.0 3.0 0.5"/>
+      <geom name="hat_geom" type="capsule" fromto="0 0 0  0 0 0.80" size="0.08"/>
+
+      <!-- RIGHT LEG (y = -0.05 for visual separation only; no DOF in y) -->
+      <body name="right_thigh" pos="0 -0.05 0">
+        <joint name="right_hip" range="-90 50"/>
+        <inertial pos="0 0 -0.20" mass="8.5" diaginertia="0.15 0.15 0.05"/>
+        <geom name="right_thigh_geom" type="capsule" fromto="0 0 0  0 0 -0.50" size="0.06"/>
+
+        <body name="right_shank" pos="0 0 -0.50">
+          <joint name="right_knee" range="0 150"/>
+          <inertial pos="0 0 -0.20" mass="3.5" diaginertia="0.05 0.05 0.02"/>
+          <geom name="right_shank_geom" type="capsule" fromto="0 0 0  0 0 -0.50" size="0.05"/>
+
+          <body name="right_foot" pos="0 0 -0.50">
+            <joint name="right_ankle" range="-40 20"/>
+            <inertial pos="0.02 0 0" mass="1.25" diaginertia="0.005 0.005 0.001"/>
+            <geom name="right_foot_geom" type="capsule" fromto="-0.04 0 0  0.16 0 0" size="0.025"/>
+            <site name="right_heel" pos="-0.04 0 0"/>
+            <site name="right_toe"  pos="0.16 0 0"/>
+          </body>
+        </body>
+      </body>
+
+      <!-- LEFT LEG -->
+      <body name="left_thigh" pos="0 0.05 0">
+        <joint name="left_hip" range="-90 50"/>
+        <inertial pos="0 0 -0.20" mass="8.5" diaginertia="0.15 0.15 0.05"/>
+        <geom name="left_thigh_geom" type="capsule" fromto="0 0 0  0 0 -0.50" size="0.06"/>
+
+        <body name="left_shank" pos="0 0 -0.50">
+          <joint name="left_knee" range="0 150"/>
+          <inertial pos="0 0 -0.20" mass="3.5" diaginertia="0.05 0.05 0.02"/>
+          <geom name="left_shank_geom" type="capsule" fromto="0 0 0  0 0 -0.50" size="0.05"/>
+
+          <body name="left_foot" pos="0 0 -0.50">
+            <joint name="left_ankle" range="-40 20"/>
+            <inertial pos="0.02 0 0" mass="1.25" diaginertia="0.005 0.005 0.001"/>
+            <geom name="left_foot_geom" type="capsule" fromto="-0.04 0 0  0.16 0 0" size="0.025"/>
+            <site name="left_heel" pos="-0.04 0 0"/>
+            <site name="left_toe"  pos="0.16 0 0"/>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <contact>
+    <!-- adjacent segments don't self-collide -->
+    <exclude body1="hat" body2="right_thigh"/>
+    <exclude body1="hat" body2="left_thigh"/>
+    <exclude body1="right_thigh" body2="right_shank"/>
+    <exclude body1="right_shank" body2="right_foot"/>
+    <exclude body1="left_thigh" body2="left_shank"/>
+    <exclude body1="left_shank" body2="left_foot"/>
+  </contact>
+</mujoco>

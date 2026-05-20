@@ -2,7 +2,7 @@
 # Table references point to the paper.
 
 sim:
-  dt: 0.001          # s
+  dt: 0.0001          # s
   duration: 10.0     # s
   gravity: -9.81
 
@@ -125,7 +125,7 @@ delays:
 # Default prestimulation S_0,m = 0.01 except where listed below.
 reflex:
   S0_default: 0.01
-  S0_VAS: 0.09        # VAS uses elevated stance prestim
+  S0_VAS: 0.3    # VAS uses elevated stance prestim
   S0_BAL: 0.05        # HAM, GLU, HFL trunk-balance stance prestim
 
   # Stance-leg local force/length feedbacks
@@ -144,7 +144,7 @@ reflex:
   k_p: 1.91
   k_d: 0.25
   theta_ref: 0.105    # rad (~6 deg forward lean)
-  k_bw: 1.2           # normalized by body weight
+  k_bw: 0.12 # normalized by body weight 1.2
   delta_S: 0.25       # double-support stim shift
 
   # Swing-leg
@@ -167,4 +167,4 @@ contact:
 
 
 buffer:
-  max_size: 32
+  max_size: 1024

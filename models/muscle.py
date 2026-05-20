@@ -24,7 +24,7 @@ class Muscle:
         self.tau        = m["TAU"]
 
         self.l_ce       = self.l_opt
-        self.act        = 0.0
+        self.act        = 0.01
         self.stim0      = 0.01  
 
     def force_length_relationship_CE(self, l_ce):
@@ -68,8 +68,6 @@ class Muscle:
             f_pe = ((l_ce/l_opt - 1) / self.w)**2
         else:
             f_pe = 0
-
-        #return f_pe #2003 paper did not use a passive element. to test this model, can set this to 0.
         return f_pe
     
     def inverse_force_velocity_CE(self, f_v):
@@ -111,27 +109,16 @@ class Muscle:
 
         denom = act * f_l_ce_norm * self.F_max
         if denom < 1e-6:
-            f_v = 1  # Update this later after discussing how to handle near-zero activation or force-length conditions (adding a small number may not be accurate)
+            f_v = 1 
         else:
-            f_v = f_ce / denom #to avoid division by zero
+            f_v = f_ce / denom 
         v_ce = self.inverse_force_velocity_CE(f_v)
         f_m = f_see_norm * self.F_max
-        # try clipping muscle force?
-        #f_m = np.clip(f_m, 0, self.F_max)
+
+        #still not sure if the problem is from here
         return f_m, v_ce 
 
     def get_muscle_force(self, l_ce, act, l_m):
         f, _ = self.get_muscle_dynamics(l_ce, act, l_m)
         return f
         
-    # def commit_state(self, l_ce, act, f_m, v_ce):
-    #     """
-    #     Commits state variables after an integration step and appends to history.
-    #     """
-    #     self.l_ce = l_ce
-    #     self.act = act
-    #     self.current_force = f_m
-    #     self.current_velocity = v_ce
-    #     # self.force_history.append(f_m)
-    #     # self.length_history.append(self.l_ce)
-    #     # self.velocity_history.append(v_ce)

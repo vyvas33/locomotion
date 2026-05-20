@@ -72,15 +72,30 @@ def mtu_length(spec: MuscleSpec, phi: Mapping[str, float]) -> float:
     for joint, a in spec.attachments.items():
         if joint not in phi:
             raise KeyError(f"phi missing joint {joint!r} for muscle {spec.name!r}")
-        d_total += _delta_l(a, joint, phi[joint])
+        d_total += _delta_l(a, spec.name, joint, phi[joint])
     return spec.l_rest + d_total
 
 
-def _delta_l(a: Attachment, joint: str, phi_j: float) -> float:
-    """Per-joint MTU length deviation from rest."""
+def _delta_l_sign(muscle: str, joint: str) -> int:
+    """Sign required to make dl_MTU/dq consistent with _TORQUE_SIGN via virtual work.
+
+    Virtual work: tau_q = -f_m * dl/dq.
+      hip:        dphi/dq = +1  -> tau_q = -f_m*dl/dphi   -> sign(dl/dphi) = -tau_sign
+      ankle/knee: dphi/dq = -1  -> tau_q = +f_m*dl/dphi   -> sign(dl/dphi) = +tau_sign
+    Geyer's base formula has dl/dphi > 0 in the operating range, so flip when
+    the required sign is negative.
+    """
+    tau_sign = _TORQUE_SIGN[(muscle, joint)]
+    required = -tau_sign if joint == "hip" else tau_sign
+    return required
+
+
+def _delta_l(a: Attachment, muscle: str, joint: str, phi_j: float) -> float:
+    """Per-joint MTU length deviation from rest, signed per muscle's action."""
+    s = _delta_l_sign(muscle, joint)
     if joint == "hip":
-        return a.rho * a.r0 * (phi_j - a.phi_ref)
-    return a.rho * a.r0 * (
+        return s * a.rho * a.r0 * (phi_j - a.phi_ref)
+    return s * a.rho * a.r0 * (
         float(np.sin(phi_j - a.phi_max)) - float(np.sin(a.phi_ref - a.phi_max))
     )
 

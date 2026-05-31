@@ -1,4 +1,5 @@
 **/__pycache__/
+.DS_Store
 /scripts/_headless_probe.py
 /scripts/_probe_signs.py
 Geyer2010.pdf

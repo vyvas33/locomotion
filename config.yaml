@@ -2,7 +2,7 @@
 # Table references point to the paper.
 
 sim:
-  dt: 0.0001          # s
+  dt: 0.00005          # s
   duration: 10.0     # s
   gravity: -9.81
 
@@ -14,6 +14,7 @@ muscle:
   K_HILL: 5          # force-velocity shape factor
   TAU: 0.01          # excitation-contraction coupling, s
   C_RESID: 0.05      # residual force factor (PE/BE)
+  EPS_BE: 0.28      # buffer elasticity 
 
 # Per-muscle MTU parameters (Table II).
 # v_max stored in m/s = (l_opt/s value from paper) * l_opt.
@@ -108,7 +109,11 @@ skeleton:
     I: 0.005
 
 # Joint ranges of operation (Appendix IV). Outside these, soft limits engage.
+# Soft-limit torque (applied in phi-space, outward direction only):
+#   tau = -k_lim * (phi - phi_lim) - c_lim * phi_dot   (when limit active)
 joint_limits:
+  k_lim: 200.0    # Nm/rad spring stiffness outside operating range
+  c_lim: 5.0      # Nm·s/rad damping when limit active
   ankle: {min: 1.2217, max: 2.2689}   # 70..130 deg
   knee:  {max: 3.0543}                # <175 deg
   hip:   {max: 4.0143}                # <230 deg
@@ -144,7 +149,7 @@ reflex:
   k_p: 1.91
   k_d: 0.25
   theta_ref: 0.105    # rad (~6 deg forward lean)
-  k_bw: 0.12 # normalized by body weight 1.2
+  k_bw: 0.1956 # normalized by body weight 1.2, 0.12 works with Muscle Class at 1m/s
   delta_S: 0.25       # double-support stim shift
 
   # Swing-leg

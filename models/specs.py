@@ -1,15 +1,8 @@
-"""Typed views over config.yaml: immutable per-muscle parameters.
-
-Built once from the config dict at startup. Source of truth remains config.yaml;
-these classes are just typed accessors.
-"""
-
 from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
 class Attachment:
-    """Geometric attachment of a muscle at one joint (Geyer Table III)."""
     r0: float          # m
     phi_max: float     # rad, joint angle at which r is maximal (ankle/knee)
     phi_ref: float     # rad, joint angle at which l_MTU = l_opt + l_slack

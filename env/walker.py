@@ -3,7 +3,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from models.muscle import Muscle
+from models.muscle import Muscle2010 as Muscle
 from models.specs import load_specs
 from models import moment_arm
 
@@ -12,7 +12,7 @@ XML_PATH  = REPO_ROOT / "walker" / "assets" / "walker.xml"
 
 LEGS = ("R", "L")
 QPOS_OFFSETS = {"R": 3, "L": 6}   # right/left leg start indices in qpos
-WALKING_SPEED = 1.0
+WALKING_SPEED = 1.2
 
 # Names of scalar signals reported by read_sensors()/step(). Re-export so the
 # control loop can size a StateBuffer with the matching keys.
@@ -45,8 +45,14 @@ class WalkerEnv:
             "L": mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "left_foot"),
         }
 
+        jl = cfg["joint_limits"]
+        self._k_lim = jl["k_lim"]
+        self._c_lim = jl["c_lim"]
+        self._joint_limits = {j: jl[j] for j in ("hip", "knee", "ankle")}
+
         self._renderer = None
         self._camera   = None
+        self._muscle_viz = self._build_muscle_viz()
 
     def render(self, width: int = 960, height: int = 540) -> np.ndarray:
         """Return an RGB frame (H, W, 3) uint8 of the current state, tracking the trunk."""
@@ -61,7 +67,72 @@ class WalkerEnv:
             self._camera.azimuth     = 90.0
             self._camera.elevation   = -10.0
         self._renderer.update_scene(self.data, camera=self._camera)
+        self._overlay_muscles()
         return self._renderer.render()
+
+    # ---- muscle overlay -----------------------------------------------------
+
+    # Visually plausible (not anatomically exact) origin/insertion points for each
+    # muscle. Each entry is ((body_name, local_xyz), (body_name, local_xyz)).
+    # local_xyz is in the body's own frame; x is anterior(+)/posterior(-), z is
+    # along the bone (proximal at 0, distal negative). Hip muscles attach on the
+    # trunk with a small lateral y offset matching the leg side.
+    @staticmethod
+    def _attachment_template(side: str):
+        lat = 0.05 * (-1.0 if side == "right" else +1.0)
+        return {
+            "SOL": ((f"{side}_shank", (-0.05, 0.0, -0.05)), (f"{side}_foot",  (-0.04, 0.0,  0.02))),
+            "TA":  ((f"{side}_shank", (+0.05, 0.0, -0.05)), (f"{side}_foot",  (+0.10, 0.0,  0.03))),
+            "GAS": ((f"{side}_thigh", (-0.06, 0.0, -0.45)), (f"{side}_foot",  (-0.04, 0.0,  0.02))),
+            "VAS": ((f"{side}_thigh", (+0.06, 0.0, -0.25)), (f"{side}_shank", (+0.05, 0.0, -0.05))),
+            "HAM": (("hat",           (-0.08, lat,  0.02)), (f"{side}_shank", (-0.05, 0.0, -0.08))),
+            "GLU": (("hat",           (-0.08, lat,  0.05)), (f"{side}_thigh", (-0.06, 0.0, -0.10))),
+            "HFL": (("hat",           (+0.08, lat,  0.05)), (f"{side}_thigh", (+0.06, 0.0, -0.10))),
+        }
+
+    def _build_muscle_viz(self):
+        entries = []
+        for leg, side in (("R", "right"), ("L", "left")):
+            for name, ((b1, p1), (b2, p2)) in self._attachment_template(side).items():
+                bid1 = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, b1)
+                bid2 = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, b2)
+                entries.append((leg, name, bid1, np.asarray(p1, dtype=np.float64),
+                                bid2, np.asarray(p2, dtype=np.float64)))
+        return entries
+
+    def _body_local_to_world(self, body_id: int, local_xyz: np.ndarray) -> np.ndarray:
+        pos = self.data.xpos[body_id]
+        mat = self.data.xmat[body_id].reshape(3, 3)
+        return pos + mat @ local_xyz
+
+    def _overlay_muscles(self):
+        scene = self._renderer.scene
+        base_rgb = np.array([0.45, 0.45, 0.55], dtype=np.float32)
+        hot_rgb  = np.array([1.00, 0.10, 0.10], dtype=np.float32)
+        for leg, name, bid1, p1, bid2, p2 in self._muscle_viz:
+            if scene.ngeom >= scene.maxgeom:
+                return
+            a = float(np.clip(self.muscles[leg][name].act, 0.0, 1.0))
+            rgb = (1.0 - a) * base_rgb + a * hot_rgb
+            rgba = np.array([rgb[0], rgb[1], rgb[2], 0.95], dtype=np.float32)
+            width = 0.008 + 0.006 * a
+            i = scene.ngeom
+            mujoco.mjv_initGeom(
+                scene.geoms[i],
+                type=mujoco.mjtGeom.mjGEOM_CAPSULE,
+                size=np.zeros(3, dtype=np.float64),
+                pos=np.zeros(3, dtype=np.float64),
+                mat=np.eye(3, dtype=np.float64).flatten(),
+                rgba=rgba,
+            )
+            mujoco.mjv_connector(
+                scene.geoms[i],
+                mujoco.mjtGeom.mjGEOM_CAPSULE,
+                width,
+                self._body_local_to_world(bid1, p1),
+                self._body_local_to_world(bid2, p2),
+            )
+            scene.ngeom = i + 1
 
     def reset(self):
         """Reset to the mid-stride init: L leg in stance, R leg in swing,
@@ -135,8 +206,10 @@ class WalkerEnv:
     def _mtu_lengths(self, phi) -> dict[str, dict[str, float]]:
         return {leg: moment_arm.mtu_lengths(self.specs, phi[leg]) for leg in LEGS}
 
-    def _grf_magnitude(self, leg: str) -> float:
-        """Magnitude of the contact force on this foot (sum across contacts).
+    def _grf_vertical(self, leg: str) -> float:
+        """Upward (+z world) component of the contact force on this foot, summed
+        across contacts. Clamped to >= 0 so spurious downward components don't
+        confuse stance detection.
         """
         foot_body = self._foot_body_id[leg]
         total = 0.0
@@ -148,8 +221,16 @@ class WalkerEnv:
             if foot_body not in (b1, b2):
                 continue
             mujoco.mj_contactForce(self.model, self.data, i, force6)
-            # force6[0:3] = (normal, tangent1, tangent2) in contact frame
-            total += float(np.linalg.norm(force6[:3]))
+            # force6[0:3] = (normal, tangent1, tangent2) in contact frame.
+            # contact.frame rows are the contact axes expressed in world coords,
+            # so world force = frame.T @ f_contact. Take z for upward.
+            frame = c.frame.reshape(3, 3)
+            fz = float((frame.T @ force6[:3])[2])
+            # contact.frame normal points from geom1 toward geom2; flip so the
+            # force we report is the one the ground applies *to the foot*.
+            if self.model.geom_bodyid[c.geom1] == foot_body:
+                fz = -fz
+            total += max(fz, 0.0)
         return total
 
     # ---- muscle dynamics ----------------------------------------------------
@@ -221,8 +302,8 @@ class WalkerEnv:
             "phi_h_dot_L":   +float(v[6]),
             "phi_k_dot_L":   -float(v[7]),
             "phi_a_dot_L":   -float(v[8]),
-            "grf_R":         self._grf_magnitude("R"),
-            "grf_L":         self._grf_magnitude("L"),
+            "grf_R":         self._grf_vertical("R"),
+            "grf_L":         self._grf_vertical("L"),
         }
 
         return {"muscle": muscle_sensors, "state": state_sensors, "torques": torque_sensors}
@@ -248,14 +329,39 @@ class WalkerEnv:
 
     # ---- torques into MuJoCo ------------------------------------------------
 
+    # phi sign relative to q for each joint: phi_h = pi + q, phi_k = pi - q,
+    # phi_a = pi/2 - q. A phi-space torque maps to qfrc with the same sign as
+    # dphi/dq.
+    _PHI_SIGN = {"hip": +1.0, "knee": -1.0, "ankle": -1.0}
+
+    def _joint_limit_torque(self, joint: str, phi: float, phi_dot: float) -> float:
+        """Soft spring+damper torque in phi-space when the joint passes its
+        operating range. Returns 0 inside the range.
+        """
+        lim = self._joint_limits[joint]
+        if "max" in lim and phi > lim["max"]:
+            return -self._k_lim * (phi - lim["max"]) - self._c_lim * phi_dot
+        if "min" in lim and phi < lim["min"]:
+            return -self._k_lim * (phi - lim["min"]) - self._c_lim * phi_dot
+        return 0.0
+
     def _apply_joint_torques(self, phi, forces):
         self.data.qfrc_applied[:] = 0.0
+        v = self.data.qvel
         for leg in LEGS:
             taus = moment_arm.joint_torques(self.specs, phi[leg], forces[leg])
             o = QPOS_OFFSETS[leg]
-            self.data.qfrc_applied[o    ] = taus["hip"]
-            self.data.qfrc_applied[o + 1] = taus["knee"]
-            self.data.qfrc_applied[o + 2] = taus["ankle"]
+            # phi_dot: phi_h_dot = +q_h_dot, phi_k_dot = -q_k_dot, phi_a_dot = -q_a_dot
+            phi_dots = {
+                "hip":   +float(v[o    ]),
+                "knee":  -float(v[o + 1]),
+                "ankle": -float(v[o + 2]),
+            }
+            for k, joint in enumerate(("hip", "knee", "ankle")):
+                tau_muscle_q = taus[joint]
+                tau_lim_phi  = self._joint_limit_torque(joint, phi[leg][joint], phi_dots[joint])
+                tau_lim_q    = self._PHI_SIGN[joint] * tau_lim_phi
+                self.data.qfrc_applied[o + k] = tau_muscle_q + tau_lim_q
 
     # ---- main loop ----------------------------------------------------------
 

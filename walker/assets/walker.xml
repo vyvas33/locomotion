@@ -10,7 +10,7 @@
       No <actuator> block: torques applied via data.qfrc_applied from Python.
   -->
 
-  <option timestep="0.0001" gravity="0 0 -9.81"/>
+  <option timestep="0.00005" gravity="0 0 -9.81"/>
 
   <compiler angle="degree" inertiafromgeom="false"/>
 
@@ -22,7 +22,9 @@
   </visual>
 
   <default>
-    <joint axis="0 1 0" damping="0.1" armature="0.01" limited="true"/>
+    <!-- No joint damping/armature: only muscle force-velocity provides dissipation.
+         Joint limits are enforced as soft springs from Python (see WalkerEnv). -->
+    <joint axis="0 1 0" damping="0" armature="0" limited="false"/>
     <geom contype="1" conaffinity="0" friction="0.7 0.1 0.1" rgba="0.7 0.7 0.7 1"/>
     <site size="0.01"/>
   </default>
@@ -48,19 +50,19 @@
 
       <!-- RIGHT LEG (y = -0.05 for visual separation only; no DOF in y) -->
       <body name="right_thigh" pos="0 -0.05 0">
-        <joint name="right_hip" range="-90 50"/>
+        <joint name="right_hip"/>
         <inertial pos="0 0 -0.20" mass="8.5" diaginertia="0.15 0.15 0.05"/>
         <geom name="right_thigh_geom" type="capsule" fromto="0 0 0  0 0 -0.50" size="0.06"
               contype="0" conaffinity="0"/>
 
         <body name="right_shank" pos="0 0 -0.50">
-          <joint name="right_knee" range="0 150"/>
+          <joint name="right_knee"/>
           <inertial pos="0 0 -0.20" mass="3.5" diaginertia="0.05 0.05 0.02"/>
-          <geom name="right_shank_geom" type="capsule" fromto="0 0 0  0 0 -0.50" size="0.05"
+          <geom name="right_shank_geom" type="cylinder" fromto="0 0 0  0 0 -0.50" size="0.05"
                 contype="0" conaffinity="0"/>
 
-          <body name="right_foot" pos="0 0 -0.55">
-            <joint name="right_ankle" range="-40 20"/>
+          <body name="right_foot" pos="0 0 -0.50">
+            <joint name="right_ankle"/>
             <inertial pos="0.02 0 0" mass="1.25" diaginertia="0.005 0.005 0.001"/>
             <!-- visual only -->
             <geom name="right_foot_visual" type="capsule" fromto="-0.04 0 0  0.16 0 0"
@@ -76,19 +78,19 @@
 
       <!-- LEFT LEG -->
       <body name="left_thigh" pos="0 0.05 0">
-        <joint name="left_hip" range="-90 50"/>
+        <joint name="left_hip"/>
         <inertial pos="0 0 -0.20" mass="8.5" diaginertia="0.15 0.15 0.05"/>
         <geom name="left_thigh_geom" type="capsule" fromto="0 0 0  0 0 -0.50" size="0.06"
               contype="0" conaffinity="0"/>
 
         <body name="left_shank" pos="0 0 -0.50">
-          <joint name="left_knee" range="0 150"/>
+          <joint name="left_knee"/>
           <inertial pos="0 0 -0.20" mass="3.5" diaginertia="0.05 0.05 0.02"/>
-          <geom name="left_shank_geom" type="capsule" fromto="0 0 0  0 0 -0.50" size="0.05"
+          <geom name="left_shank_geom" type="cylinder" fromto="0 0 0  0 0 -0.50" size="0.05"
                 contype="0" conaffinity="0"/>
 
-          <body name="left_foot" pos="0 0 -0.55">
-            <joint name="left_ankle" range="-40 20"/>
+          <body name="left_foot" pos="0 0 -0.50">
+            <joint name="left_ankle"/>
             <inertial pos="0.02 0 0" mass="1.25" diaginertia="0.005 0.005 0.001"/>
             <!-- visual only -->
             <geom name="left_foot_visual" type="capsule" fromto="-0.04 0 0  0.16 0 0"
